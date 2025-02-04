@@ -1,9 +1,12 @@
 import './App.css'
+import FireBrigadesApp from './components/FireBrigadesApp'
 
-export default function App() {
+function App() {
   return (
-    <main>
-      React ⚛️ + Vite ⚡ + Replit 🌀
-    </main>
+    <div className="bg-gray-50">
+      <FireBrigadesApp />
+    </div>
   )
 }
+
+export default App
