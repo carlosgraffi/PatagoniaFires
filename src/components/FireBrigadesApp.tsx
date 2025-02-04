@@ -51,8 +51,8 @@ const FireBrigadesApp: React.FC = () => {
     if (navigator.share) {
       try {
         await navigator.share(shareData);
-      } catch (err) {
-        if (err.name !== 'AbortError') {
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name !== 'AbortError') {
           setToastMessage('Error al compartir. Copiá el enlace manualmente.');
           setShowToast(true);
         }
