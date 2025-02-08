@@ -11,8 +11,8 @@ language = "nodejs"
 
 [deployment]
 deploymentTarget = "cloudrun"
-build = ["npm", "run", "build"]
-run = ["sh", "-c", "npm run dev"]
+build = ["sh", "-c", "npm run build"]
+run = ["sh", "-c", "npx serve -s dist"]
 
 [[ports]]
 localPort = 5173
@@ -21,3 +21,11 @@ externalPort = 80
 [[ports]]
 localPort = 5174
 externalPort = 3000
+
+[[ports]]
+localPort = 5175
+externalPort = 3001
+
+[[ports]]
+localPort = 5176
+externalPort = 3002

@@ -1,10 +1,27 @@
-import React, { useState } from 'react';
-import { Search, Instagram, Copy, Share2, Flame } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Search, Instagram, Copy, Share2, Flame, Info, ChevronDown, ChevronUp, Shuffle } from 'lucide-react';
 import { Organization, organizations } from '../data/organizations';
+import mercadoPagoIcon from "../../public/MP_RGB_HANDSHAKE_pluma-relleno-blanco_hori-izq.svg";
+import { db } from '../firebase';
+import { doc, updateDoc, increment, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
+import FirmsMap from './FirmsMap';
+
+// Add these interfaces
+interface OrgStats {
+  copyClicks: number;
+  transferClicks: number;
+  lastUpdated: string | null;
+}
 
 interface ToastProps {
   message: string;
   onClose: () => void;
+}
+
+declare global {
+  interface Window {
+    APP_VERSION: string;
+  }
 }
 
 const Toast: React.FC<ToastProps> = ({ message, onClose }) => (
@@ -15,6 +32,43 @@ const Toast: React.FC<ToastProps> = ({ message, onClose }) => (
     </button>
   </div>
 );
+
+// After Toast component
+interface StatsDisplayProps {
+  orgAlias: string;
+}
+
+const StatsDisplay: React.FC<StatsDisplayProps> = ({ orgAlias }) => {
+  const [stats, setStats] = useState<OrgStats>({
+    copyClicks: 0,
+    transferClicks: 0,
+    lastUpdated: null
+  });
+
+  useEffect(() => {
+    const docRef = doc(db, 'orgStats', orgAlias);
+    const unsubscribe = onSnapshot(docRef, (doc) => {
+      if (doc.exists()) {
+        setStats(doc.data() as OrgStats);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [orgAlias]);
+
+  return (
+    <div className="mt-2 flex items-center space-x-4 text-sm text-gray-500">
+      <div className="flex items-center space-x-1">
+        <Copy size={14} />
+        <span>{stats.copyClicks}</span>
+      </div>
+      <div className="flex items-center space-x-1">
+        <Share2 size={14} />
+        <span>{stats.transferClicks}</span>
+      </div>
+    </div>
+  );
+};
 
 const FireBrigadesApp: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -28,17 +82,116 @@ const FireBrigadesApp: React.FC = () => {
     org.Description.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const getOrgStats = async (orgAlias: string): Promise<OrgStats> => {
+    const docRef = doc(db, 'orgStats', orgAlias);
+    const docSnap = await getDoc(docRef);
+
+    if (!docSnap.exists()) {
+      return {
+        copyClicks: 0,
+        transferClicks: 0,
+        lastUpdated: new Date().toISOString()
+      };
+    }
+
+    return docSnap.data() as OrgStats;
+  };
+
+  const updateOrgStats = async (orgAlias: string, action: 'copy' | 'transfer') => {
+    const docRef = doc(db, 'orgStats', orgAlias);
+    await updateDoc(docRef, {
+      [`${action}Clicks`]: increment(1),
+      lastUpdated: new Date().toISOString()
+    }).catch(() => {
+      // If document doesn't exist, create it
+      return setDoc(docRef, {
+        copyClicks: action === 'copy' ? 1 : 0,
+        transferClicks: action === 'transfer' ? 1 : 0,
+        lastUpdated: new Date().toISOString()
+      });
+    });
+  };
+  
+  const [countdown, setCountdown] = useState<number | null>(null);
+
+      const copyToClipboard2 = async (text: string) => {
+        try {
+          await navigator.clipboard.writeText(text);
+          updateOrgStats(text, 'copy');  // Add this line
+          setToastMessage('¡Alias copiado al portapapeles!');
+          setShowToast(true);
+          setTimeout(() => setShowToast(false), 3000);
+        } catch (err) {
+      setToastMessage('Error al copiar el alias');
+      setShowToast(true);
+      setTimeout(() => setShowToast(false), 3000);
+    }
+  };
+
+  const [showRandomOrgModal, setShowRandomOrgModal] = useState(false);
+  const [randomOrg, setRandomOrg] = useState<Organization | null>(null);
+  
   const copyToClipboard = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      setToastMessage('¡Alias copiado al portapapeles!');
+
+      // Inicia el countdown
+      let timeLeft = 3; // 3 segundos
+      setCountdown(timeLeft);
+      setToastMessage(`¡Alias copiado al portapapeles! Redirigiendo a MercadoPago en ${timeLeft}...`);
       setShowToast(true);
-      setTimeout(() => setShowToast(false), 3000);
+
+      const countdownInterval = setInterval(() => {
+        timeLeft -= 1;
+        if (timeLeft > 0) {
+          setCountdown(timeLeft);
+          setToastMessage(`¡Alias copiado al portapapeles! Redirigiendo a MercadoPago en ${timeLeft}...`);
+        } else {
+          clearInterval(countdownInterval);
+          setShowToast(false);
+          setCountdown(null);
+        }
+      }, 1000); // Actualiza cada 1 segundo
     } catch (err) {
       setToastMessage('Error al copiar el alias');
       setShowToast(true);
       setTimeout(() => setShowToast(false), 3000);
     }
+  };
+
+  const handleMPTransfer = (alias: string) => {
+    updateOrgStats(alias, 'transfer'); 
+    // Copy alias to clipboard
+    copyToClipboard(alias);
+
+    // Show toast with countdown
+    let timeLeft = 3; // 3 seconds
+    setCountdown(timeLeft);
+    setToastMessage(`¡Alias copiado al portapapeles! Redirigiendo a MercadoPago en ${timeLeft}...`);
+    setShowToast(true);
+
+    const countdownInterval = setInterval(() => {
+      timeLeft -= 1;
+      if (timeLeft > 0) {
+        setCountdown(timeLeft);
+        setToastMessage(`¡Alias copiado al portapapeles! Redirigiendo a MercadoPago en ${timeLeft}...`);
+      } else {
+        clearInterval(countdownInterval);
+        setCountdown(null);
+
+        // Open MercadoPago app with deep link after countdown
+        const mpDeepLink = `mercadopago://transfer?alias=${encodeURIComponent(alias)}`;
+        const fallbackURL = 'https://www.mercadopago.com.ar/money-out/transfer/new-account';
+
+        // Redirect to the deep link or fallback URL
+        window.location.href = mpDeepLink;
+
+        // As a backup, fallback to the web if the app doesn't open
+        setTimeout(() => {
+          window.open(fallbackURL, '_blank');
+        }, 1000); // Add slight delay for fallback
+      }
+    }, 1000);
   };
 
   const shareOrg = async (org: Organization) => {
@@ -68,130 +221,171 @@ const FireBrigadesApp: React.FC = () => {
     copyToClipboard(text);
     setShowShareMenu(false);
   };
-
+  
+  const [isDisclaimerOpen, setIsDisclaimerOpen] = useState(false);
+  const selectRandomOrg = () => {
+    const randomIndex = Math.floor(Math.random() * organizations.length);
+    setRandomOrg(organizations[randomIndex]);
+    setShowRandomOrgModal(true);
+  };
+  
   return (
     <div className="min-h-screen bg-gradient-to-b from-gray-50 to-gray-100">
+      {/* Top Bar - Fixed at the Top */}
+      <div className="bg-orange-500 text-white py-4 px-4 fixed w-full top-0 z-[100] shadow-md">
+        <div className="max-w-7xl mx-auto flex justify-between items-center">
+          <span className="text-md md:text-base font-bold">
+            ayudapatagonia.ar
+          </span>
+          <div className="flex flex-col sm:block items-end">
+            <span className="text-xs text-orange-100 text-right">
+              Actualizado:<br />08/02/2025 20:44 hs
+            </span>
+            <span className="text-xs text-orange-200 text-right">
+              v{window.APP_VERSION}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Ensuring the Page Content Does Not Go Under the Top Bar */}
+      <div className="pt-16">
+        {/* Your page content goes here */}
+      </div>
+      <div className="pt-16">
       <div className="max-w-7xl mx-auto p-4 md:p-8">
         {/* Header Section */}
         <div className="bg-white rounded-2xl shadow-md p-6 md:p-8 mb-8">
-          <div className="relative w-full h-48 md:h-64 mb-6 rounded-xl overflow-hidden">
+          {/* 🔥 Banner with Background Image */}
+          <div className="relative w-full h-48 md:h-64 mb-6 rounded-xl overflow-hidden shadow-md">
             <img 
               src="public/portada.jpg" 
               alt="Incendios en la Patagonia" 
               className="w-full h-full object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black to-transparent"></div>
-            <h1 className="absolute bottom-4 left-4 right-4 text-3xl md:text-4xl font-bold text-white">
-              Organizaciones contra Incendios en la Patagonia
+            <h1 className="absolute bottom-6 left-6 text-xl sm:text-2xl md:text-3xl lg:text-4xl font-bold text-white leading-tight">
+              ¿Cómo ayudar a <br />
+              las organizaciones <br />
+              que combaten los incendios?
             </h1>
           </div>
 
           <div className="prose max-w-none">
-            <div className="bg-orange-50 border-l-4 border-orange-400 p-6 mb-6">
-              <h2 className="text-2xl font-semibold text-orange-800 mb-4">Situación Actual</h2>
+            {/* 🔥 Situación Actual */}
+            <div className="bg-orange-50 border-l-4 border-orange-400 p-6 mb-6 rounded-lg shadow-sm">
+              <h2 className="text-2xl font-semibold text-orange-800 mb-4">
+                Situación Actual
+              </h2>
 
-              <div className="grid grid-cols-2 gap-4 mb-6 text-center">
-                <div className="bg-white bg-opacity-70 rounded-lg p-4">
-                  <span className="block text-4xl font-bold text-orange-600 mb-1">20.000+</span>
-                  <span className="text-sm text-orange-800">hectáreas afectadas</span>
+              {/* 🗺️ NASA FIRMS Fire Map */}
+              <div className="rounded-lg overflow-hidden shadow-lg border border-gray-300 mb-6">
+                <FirmsMap />
+              </div>
+
+              {/* 📊 Quick Stats */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 text-center">
+                <div className="bg-white bg-opacity-70 rounded-lg p-4 shadow-md flex flex-col items-center">
+                  <span className="block text-3xl sm:text-4xl md:text-5xl font-bold text-orange-600 mb-2">
+                    25.000+
+                  </span>
+                  <span className="text-xs sm:text-sm md:text-base text-orange-800">
+                    hectáreas afectadas
+                  </span>
                 </div>
-                <div className="bg-white bg-opacity-70 rounded-lg p-4">
-                  <span className="block text-4xl font-bold text-orange-600 mb-1">4</span>
-                  <span className="text-sm text-orange-800">focos activos</span>
+                <div className="bg-white bg-opacity-70 rounded-lg p-4 shadow-md flex flex-col items-center">
+                  <span className="block text-3xl sm:text-4xl md:text-5xl font-bold text-orange-600 mb-2">
+                    5
+                  </span>
+                  <span className="text-xs sm:text-sm md:text-base text-orange-800">
+                    focos activos
+                  </span>
                 </div>
               </div>
 
-              <p className="text-orange-800 mb-6">
-                Al 4 de febrero de 2025, la Patagonia argentina enfrenta una situación crítica 
-                debido a múltiples incendios forestales que afectan diversas áreas de la región. 
-                Más de 300 brigadistas y personal de apoyo están trabajando arduamente para controlar 
-                las llamas y proteger a las comunidades afectadas.
-              </p>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-white bg-opacity-50 rounded-lg p-4">
-                  <h3 className="font-semibold text-orange-900 mb-2">Parque Nacional Nahuel Huapi</h3>
-                  <p className="text-sm text-orange-800 mb-2">
-                    <strong>Área afectada:</strong> Más de 11.000 hectáreas
-                  </p>
-                  <p className="text-sm text-orange-800">
-                    El fuego, que comenzó hace más de un mes, continúa avanzando y ha consumido una extensa 
-                    superficie del parque. Las condiciones climáticas adversas han dificultado las tareas de contención.
-                  </p>
-                </div>
-
-                <div className="bg-white bg-opacity-50 rounded-lg p-4">
-                  <h3 className="font-semibold text-orange-900 mb-2">Parque Nacional Lanín</h3>
-                  <p className="text-sm text-orange-800 mb-2">
-                    <strong>Área afectada:</strong> Aproximadamente 2.500 hectáreas
-                  </p>
-                  <p className="text-sm text-orange-800">
-                    El incendio se desarrolla en una zona de difícil acceso. Las fuertes ráfagas de viento 
-                    y la baja visibilidad han obstaculizado los esfuerzos para controlar las llamas.
-                  </p>
-                </div>
-
-                <div className="bg-white bg-opacity-50 rounded-lg p-4">
-                  <h3 className="font-semibold text-orange-900 mb-2">El Bolsón</h3>
-                  <p className="text-sm text-orange-800 mb-2">
-                    <strong>Área afectada:</strong> Más de 2.700 hectáreas
-                  </p>
-                  <p className="text-sm text-orange-800">
-                    Las llamas avanzan sin control, afectando zonas rurales y forestales. Se han reportado 
-                    evacuaciones y daños significativos en propiedades.
-                  </p>
-                </div>
-
-                <div className="bg-white bg-opacity-50 rounded-lg p-4">
-                  <h3 className="font-semibold text-orange-900 mb-2">Puerto Madryn</h3>
-                  <p className="text-sm text-orange-800">
-                    Un nuevo foco de incendio se detectó al norte de Puerto Madryn, avanzando hacia la costa 
-                    del Golfo San Matías y la Ruta Nacional N° 3. Las autoridades locales han implementado 
-                    cortes preventivos en rutas.
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-6 text-sm text-orange-700">
-                <p className="font-semibold mb-2">Fuentes:</p>
-                <ul className="list-none space-y-1">
-                  <li>• Página 12 - Informe Nahuel Huapi</li>
-                  <li>• Clarín - Situación Parque Lanín</li>
-                  <li>• Infobae - Reportes El Bolsón y Puerto Madryn</li>
-                </ul>
+              {/* 🏕️ Active Fire Locations */}
+              <h3 className="text-xl font-semibold text-orange-700 mb-4">
+                Focos Activos
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                {[
+                  { location: "Parque Nacional Nahuel Huapi", area: "10,800+" },
+                  { location: "San Martín de Los Andes", area: "5,000+" },
+                  { location: "El Bolsón (Mallín Ahogado)", area: "3,000+" },
+                  { location: "Epuyén", area: "3,500+" },
+                  { location: "Parque Nacional Lanín (Valle Magdalena)", area: "4,000+" },
+                ].map((fire, index) => (
+                  <div key={index} className="bg-white shadow-sm p-4 rounded-lg flex items-center">
+                    <span className="text-orange-500">
+                      <Flame size={24} />
+                    </span>
+                    <div className="ml-3">
+                      <p className="text-orange-800 font-semibold">{fire.location}</p>
+                      <p className="text-orange-600 text-sm">{fire.area} hectáreas afectadas</p>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
+            {/* 💰 Cómo Ayudar */}
             <h2 className="text-xl font-semibold text-gray-800 mb-3">¿Cómo Ayudar?</h2>
             <p className="text-gray-600 mb-4">
               Las organizaciones listadas trabajan activamente en el combate y prevención de incendios en la región. 
               Podés colaborar mediante transferencias bancarias usando los alias proporcionados. Cada donación contribuye a:
             </p>
+
+            {/* 🏗️ Donation Categories */}
             <ul className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-              <li className="flex items-center space-x-2 text-gray-700">
-                <span className="w-2 h-2 bg-orange-500 rounded-full"></span>
-                <span>Equipamiento y mantenimiento de herramientas</span>
-              </li>
-              <li className="flex items-center space-x-2 text-gray-700">
-                <span className="w-2 h-2 bg-orange-500 rounded-full"></span>
-                <span>Equipos de protección personal</span>
-              </li>
-              <li className="flex items-center space-x-2 text-gray-700">
-                <span className="w-2 h-2 bg-orange-500 rounded-full"></span>
-                <span>Gastos de logística y transporte</span>
-              </li>
-              <li className="flex items-center space-x-2 text-gray-700">
-                <span className="w-2 h-2 bg-orange-500 rounded-full"></span>
-                <span>Capacitación y prevención</span>
-              </li>
+              {[
+                "Equipamiento y mantenimiento de herramientas",
+                "Equipos de protección personal",
+                "Gastos de logística y transporte",
+                "Capacitación y prevención",
+              ].map((item, index) => (
+                <li key={index} className="flex items-center space-x-2 text-gray-700 bg-gray-100 p-3 rounded-lg shadow-sm">
+                  <span className="w-2 h-2 bg-orange-500 rounded-full"></span>
+                  <span>{item}</span>
+                </li>
+              ))}
             </ul>
+          </div>
+        </div>
+
+        {/* Disclaimer (Collapsible) */}
+        <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-lg mb-6">
+          <button
+            onClick={() => setIsDisclaimerOpen(!isDisclaimerOpen)}
+            className="flex justify-between items-center w-full text-yellow-900 font-semibold text-lg focus:outline-none"
+          >
+            <div className="flex items-center space-x-2">
+              <svg className="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+              </svg>
+              <span>Importante</span>
+            </div>
+            {isDisclaimerOpen ? <ChevronUp size={20} className="text-yellow-700" /> : <ChevronDown size={20} className="text-yellow-700" />}
+          </button>
+
+          {/* Collapsible Content */}
+          <div
+            className={`transition-max-height duration-300 ease-in-out overflow-hidden ${
+              isDisclaimerOpen ? "max-h-96 mt-3" : "max-h-0"
+            }`}
+          >
+            <p className="text-m text-yellow-700">
+              Este sitio es una compilación de contenido compartido en redes sociales. Fue desarrollado de manera 100% independiente, con fines filantrópicos y de difusión, <u>pero no guarda ninguna relación con las asociaciones mencionadas.</u> Si bien todo lo aquí recolectado corresponde a fuentes verificadas, 
+              siempre es <b>responsable y recomendable verificar</b> las cuentas de Instagram o sitios oficiales ante una eventual actualización o cambio de información para donar. <br /><br />
+              <b>Si conocés o querés agregar una organización a esta lista, por favor, completá <u><a className='text-orange-500' href="https://forms.gle/ffzTwSvdSkM4HKYd9">este formulario</a></u> y lo cargaremos lo antes posible, una vez verificada su identidad y validez.</b>
+            </p>
           </div>
         </div>
 
         {/* Search Section */}
         <div className="mb-8">
           <div className="relative max-w-2xl mx-auto">
-            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400" size={20} />
+            <div className="relative w-full">
+            <Search className="absolute left-4 top-6 transform -translate-y-2 text-gray-400" size={20} />
             <input
               type="text"
               placeholder="Buscar organizaciones..."
@@ -199,31 +393,90 @@ const FireBrigadesApp: React.FC = () => {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
-          </div>
-        </div>
-        {/* Disclaimer */}
-        <div className="bg-yellow-50 border-l-4 border-yellow-400 p-6 rounded-r-lg mb-12">
-          <div className="flex">
-            <div className="flex-shrink-0">
-              <svg className="my-1 h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
-                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-              </svg>
-            </div>
-            <div className="ml-3">
-              <h2 className='text-m font-semibold text-yellow-900'>Importante</h2>
-              <p className="text-sm text-yellow-700">
-                Esta información es una compilación de lo compartido en redes sociales. Si bien nos esforzamos por enfocarnos en fuentes verificadas, 
-                siempre es responsable y recomendable verificar las cuentas de Instagram o sitios oficiales ante cualquier actualización o cambio 
-                de información para donar.
-              </p>
+              <div className='flex justify-center gap-2 mt-4'>
+                <p className='flex align-center justify-center text-gray-400 text-md'>¿No te podés decidir?</p>
+                </div>
+              <button
+                onClick={selectRandomOrg}
+                className="w-full py-3 my-4 bg-orange-500 text-white rounded-xl hover:bg-orange-600 transition-colors focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2 flex items-center justify-center space-x-2"
+              >
+                <Shuffle size={16} />
+                <span className="text-md font-semibold">Elegir una organización al azar</span>
+              </button>
             </div>
           </div>
         </div>
+        {showRandomOrgModal && randomOrg && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+            <div className="bg-white rounded-xl p-6 max-w-lg w-full">
+              <div className="flex justify-between items-start mb-4">
+                <div className="flex items-center space-x-2">
+                  <Flame className="text-orange-500" size={24} />
+                  <h2 className="text-xl font-semibold text-gray-900">{randomOrg.Name}</h2>
+                </div>
+                <button 
+                  onClick={() => setShowRandomOrgModal(false)}
+                  className="text-gray-400 hover:text-gray-600"
+                >
+                  ×
+                </button>
+              </div>
+
+              <p className="text-gray-600 mb-6">{randomOrg.Description}</p>
+
+              <div className="bg-gray-50 p-4 rounded-lg mb-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm text-gray-500">Alias Bancario:</p>
+                    <p className="font-mono text-gray-700">{randomOrg.Alias}</p>
+                  </div>
+                  <button
+                    onClick={() => copyToClipboard2(randomOrg.Alias)}
+                    className="flex items-center space-x-2 px-3 py-1 bg-white border border-gray-200 rounded-md hover:bg-gray-50"
+                  >
+                    <Copy size={16} />
+                    <span className="text-sm">Copiar</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <button
+                  onClick={() => handleMPTransfer(randomOrg.Alias)}
+                  className="w-full flex items-center justify-center space-x-2 px-4 py-2 h-[60px] bg-[#009EE3] text-white rounded-lg hover:bg-[#007eb5]"
+                >
+                  <span className="font-medium">Transferir con</span>
+                  <img 
+                    src={mercadoPagoIcon} 
+                    alt="Mercado Pago" 
+                    className="h-[48px] w-[98px] object-cover"
+                  />
+                </button>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    onClick={selectRandomOrg}
+                    className="py-3 bg-orange-500 text-white rounded-lg hover:bg-orange-600"
+                  >
+                    Elegir otra
+                  </button>
+                  <button
+                    onClick={() => setShowRandomOrgModal(false)}
+                    className="py-3 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Organizations Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12">
           {filteredOrgs.map((org, index) => (
             <div key={index} className="bg-white rounded-xl shadow-md hover:shadow-lg transition-shadow duration-300">
-              <div className="p-6">
+              <div className="p-6 flex flex-col h-full">
                 <div className="flex justify-between items-start mb-4">
                   <div className="flex items-center space-x-2">
                     <Flame className="text-orange-500" size={24} />
@@ -240,31 +493,57 @@ const FireBrigadesApp: React.FC = () => {
                     </a>
                   )}
                 </div>
-
-                <p className="text-gray-600 mb-6">{org.Description}</p>
-
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                    <div className="flex items-center space-x-2">
-                      <span className="text-sm text-gray-500">Alias Bancario:</span>
-                      <span className="font-mono text-sm text-gray-700">{org.Alias}</span>
+                <div className="flex-grow">
+                  <p className="text-gray-600 mb-6">{org.Description}</p>
+                  <div className="flex flex-col items-center justify-between p-3 bg-gray-50 rounded-lg">
+                    <div className="flex flex-col">
+                      <div className="flex items-center space-x-2">
+                        <span className="text-sm text-gray-500">Alias Bancario:</span>
+                        <span className="font-mono text-sm text-gray-700">{org.Alias}</span>
+                        <StatsDisplay orgAlias={org.Alias} />
+                      </div>
+                      {org.Titular && (
+                        <span className="text-sm text-gray-500 mt-1">
+                          Titular: {org.Titular}
+                        </span>
+                      )}
                     </div>
-                    <button
-                      onClick={() => copyToClipboard(org.Alias)}
-                      className="flex items-center space-x-2 px-3 py-1 bg-white border border-gray-200 rounded-md hover:bg-gray-50 hover:border-gray-300 transition-all focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    >
-                      <Copy size={16} />
-                      <span className="text-sm">Copiar</span>
-                    </button>
+                    <div className="flex flex-col mt-4 mb-2 items-center space-x-2">
+                      <button
+                        onClick={() => copyToClipboard2(org.Alias)}
+                        className="flex items-center justify-center space-x-2 p-4 w-[18rem] bg-white border border-gray-200 rounded-md hover:bg-gray-50 hover:border-gray-300 transition-all focus:outline-none focus:ring-2 focus:ring-orange-500"
+                      >
+                        <Copy size={16} />
+                        <span className="text-sm">Copiar</span>
+                      </button>
+                    </div>
                   </div>
-
+                </div>
+                <div className="mt-6 space-y-4">
+                  <div className='flex justify-left gap-2'>
+                    <Info className='w-4 h-4 my-auto text-gray-400'></Info>
+                    <p className='flex align-center justify-center text-gray-400 text-md'>Se copiará el alias al portapapeles</p>
+                    </div>
+                  <button
+                    onClick={() => handleMPTransfer(org.Alias)}
+                    className="w-full flex items-center justify-center space-x-2 px-4 py-2 h-[60px] bg-[#009EE3] text-white rounded-lg hover:bg-[#007eb5] transition-colors focus:outline-none focus:ring-2 focus:ring-[#009EE3] focus:ring-offset-2"
+                  >
+                    <span className="font-medium">Transferir con</span>
+                    <img 
+                      src={mercadoPagoIcon} 
+                      alt="Mercado Pago" 
+                      className="h-[48px] w-[98px] object-cover"
+                    />
+                  </button>
                   <button
                     onClick={() => shareOrg(org)}
-                    className="w-full flex items-center justify-center space-x-2 px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2"
+                    className="w-full flex items-center justify-center space-x-2 px-4 py-2 h-[56px] border-2 border-orange-500 text-orange-500 rounded-lg hover:bg-orange-500 hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-orange-700 focus:ring-offset-2"
                   >
+
                     <Share2 size={18} />
-                    <span>Compartir</span>
+                    <span className="font-medium">Compartir</span>
                   </button>
+                
                 </div>
               </div>
             </div>
@@ -278,8 +557,46 @@ const FireBrigadesApp: React.FC = () => {
             Fuentes de Información Verificada
           </h2>
           <p className="text-gray-600 mb-6">
-            Seguí estas cuentas de Instagram para mantenerte informado con información verificada sobre la situación de los incendios:
+            Seguí estas cuentas de Instagram y fuentes verificadas para mantenerte al tanto con información verificada sobre la situación de los incendios:
           </p>
+          {/* New Notion Link Block */}
+          <div className="my-8 bg-orange-50 border-l-4 border-orange-400 p-6 rounded-lg">
+            <h3 className="text-xl font-regular text-orange-800 mb-2"><span className="font-semibold">Repositorio de Fuentes</span> de LaLocaDelTaper</h3>
+            <p className="text-sm text-orange-700 mb-4">
+              Dafna Naudelman, conocida como "La loca del taper", ha creado un espacio en Notion con información detallada y formas de ayudar a la Patagonia en Llamas.
+            </p>
+            <a
+              href="https://lalocadeltaper.notion.site/Patagonia-en-llamas-Quer-s-ayudar-19036713d8448053b780d27ea3b693c7"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold inline-block py-4 px-4 mb-2 mr-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors"
+            >
+              Acceder al Notion
+            </a>
+            <a
+              href="https://lalocadeltaper.notion.site/Patagonia-en-llamas-Quer-s-ayudar-19036713d8448053b780d27ea3b693c7#:~:text=%F0%9F%91%A9%E2%80%8D%F0%9F%91%A7%E2%80%8D%F0%9F%91%A6%20AYUDA%20%24%24%24%20PARA%20PERSONAS%20QUE%20PERDIERON%20SU%20CASA"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold inline-block py-4 px-4 border-2 border-box border-orange-500 text-orange-500 rounded-lg hover:bg-orange-500 hover:text-white transition-colors focus:outline-none focus:ring-2 focus:ring-orange-700 focus:ring-offset-2"
+            >
+Donar a familias y particulares            </a>
+          </div>
+          {/* Banner ACA */}
+                    <div className="my-8 bg-blue-50 border-l-4 border-blue-400 p-6 rounded-lg">
+                      <h3 className="text-xl font-regular text-blue-800 mb-2">Colaborá con <span className="font-semibold">Asociación Civil AcercAR</span></h3>
+                      <p className="text-sm text-blue-700 mb-4">
+                        AcercAR Asociación Civil Somos un espacio de investigación y acción social y ambiental que surge en 2020 en la Comarca Andina del Paralelo 42. Acompañamos a quienes buscan generar un cambio positivo en la comunidad. Somos lo que hacemos.
+                      <br></br><i>–Comarca Andina</i>
+                      </p>
+                      <a
+                        href="https://donaronline.org/asociacion-civil-acercar/apoya-a-el-bolson-en-la-emergencia-de-incendios"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold inline-block py-4 px-4 mb-2 mr-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
+                      >
+                        Colaborá en donaronline.org
+                      </a>
+                    </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {[
               {
@@ -290,6 +607,16 @@ const FireBrigadesApp: React.FC = () => {
               {
                 name: "Amigos de la Patagonia",
                 handle: "amigosdelapatagonia",
+                verified: true
+              },
+              {
+                name: "Sofía Nemen",
+                handle: "sofia.nemen",
+                verified: true
+              },
+              {
+                name: "Alan Schwer",
+                handle: "patagonia.film",
                 verified: true
               },
               {
@@ -310,6 +637,11 @@ const FireBrigadesApp: React.FC = () => {
               {
                 name: "Dafna Naudelman \"La loca del taper\"",
                 handle: "lalocadeltaper",
+                verified: true
+              },
+              {
+                name: "Jade Sivori",
+                handle: "jade.sivori",
                 verified: true
               }
             ].map((source, index) => (
@@ -408,6 +740,7 @@ const FireBrigadesApp: React.FC = () => {
           </div>
         </div>
       )}
+    </div>
     </div>
   );
 };

@@ -8,7 +8,9 @@ export default defineConfig({
     host: true,
     allowedHosts: [
       'localhost',
-      '.replit.dev'
+      '.replit.dev',
+      'ayudapatagonia.replit.app',
+      'ayudapatagonia.ar'
     ]
   }
 })
