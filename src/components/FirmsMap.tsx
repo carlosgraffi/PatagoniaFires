@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { MapContainer, TileLayer, Circle, Popup } from "react-leaflet";
+import { MapContainer, TileLayer, Circle, Popup, LatLngExpression } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import axios from "axios";
 import Papa from "papaparse";
@@ -55,7 +55,7 @@ const FirmsMap: React.FC = () => {
         <p className="text-center text-red-500 py-4">{error}</p>
       ) : (
         <MapContainer
-          center={[-39.8, -68.7]} // Patagonia Center Coordinates
+          center={[-39.8, -68.7] as LatLngExpression} // Patagonia Center Coordinates
           zoom={5}
           style={{ height: "100%", width: "100%" }}
         >
@@ -68,7 +68,7 @@ const FirmsMap: React.FC = () => {
             const lon = parseFloat(fire.longitude);
 
             return (
-              <Circle key={index} center={[lat, lon]} radius={500} color="red">
+              <Circle key={index} center={[lat, lon] as LatLngExpression} radius={500} color="red">
                 <Popup>
                   <b>🔥 Fire Detected</b> <br />
                   Brightness: {fire.brightness} <br />
