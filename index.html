@@ -7,13 +7,20 @@
     <title>¿Cómo ayudo?: Incendios en la Patagonia argentina</title>
     <script>
       // Define version on window object
-      window.APP_VERSION = '1.8'; // Change this with each deployment
+      window.APP_VERSION = '1.9'; // Changed version number
 
-      // Cache check
+      // Cache check - add safeguard against redirect loops
       const lastVersion = localStorage.getItem('appVersion');
-      if (lastVersion !== window.APP_VERSION) {
+      const reloadAttempts = parseInt(localStorage.getItem('reloadAttempts') || '0');
+      
+      if (lastVersion !== window.APP_VERSION && reloadAttempts < 3) {
         localStorage.setItem('appVersion', window.APP_VERSION);
-        window.location.reload(true);
+        localStorage.setItem('reloadAttempts', (reloadAttempts + 1).toString());
+        // Add timestamp to avoid browser caching the redirect
+        window.location.href = window.location.href.split('?')[0] + '?t=' + Date.now();
+      } else {
+        // Reset reload attempts counter
+        localStorage.setItem('reloadAttempts', '0');
       }
     </script>
   </head>

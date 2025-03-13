@@ -14,6 +14,7 @@ const DomainRouter = () => {
   useEffect(() => {
     // Get current hostname
     const hostname = window.location.hostname;
+    console.log('Current hostname detected:', hostname);
     setCurrentDomain(hostname);
   }, []);
 
