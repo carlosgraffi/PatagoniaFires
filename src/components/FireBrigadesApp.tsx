@@ -292,7 +292,7 @@ const FireBrigadesApp: React.FC = () => {
             <span className="text-xs  text-right">
               Actualizado:
               <br />
-              06/03/2025 21:27 hs
+              03/04/2025 06:03hs
             </span>
             <span className="text-xs text-right">
               v{window.APP_VERSION}
