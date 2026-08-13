@@ -47,15 +47,6 @@ const SectionNav: React.FC = () => {
       icon: Building2,
       color: 'text-blue-500'
     },
-
-    /*{
-      id: 'families',
-      label: 'Ayudar a Familias',
-      icon: Home,
-      color: 'text-red-500',
-      isRoute: true,
-      route: '/familias'
-    }*/
   ];
 
   return (

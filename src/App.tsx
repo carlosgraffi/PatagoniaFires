@@ -2,7 +2,6 @@ import './App.css'
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import FireBrigadesApp from './components/FireBrigadesApp'
-import { FamiliesPage } from './components/FamiliesPage'
 import BrowserDetector from './components/BrowserDetector'
 import LandingPage from './components/LandingPage'
 import BahiaBlancaPage from './components/BahiaBlancaPage'
@@ -28,7 +27,9 @@ const DomainRouter = () => {
             <BrowserDetector />
           </>
         } />
-        <Route path="/familias" element={<FamiliesPage />} />
+        {/* /familias servía un único registro de ejemplo ("Familia González",
+            con teléfono y alias inventados). Se retira hasta tener datos
+            reales y una política de datos personales. */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     );
@@ -47,12 +48,13 @@ const DomainRouter = () => {
           <BrowserDetector />
         </>
       } />
-      <Route path="/patagonia/familias" element={<FamiliesPage />} />
       <Route path="/corrientes" element={<FireBrigadesApp />} />
       <Route path="/bahia-blanca" element={<BahiaBlancaPage />} />
 
-      {/* Compatibility with old routes - redirect to new structure */}
-      <Route path="/familias" element={<Navigate to="/patagonia/familias" replace />} />
+      {/* Ver la nota de arriba: las rutas de familias se retiran y sus
+          enlaces existentes van a la página de Patagonia. */}
+      <Route path="/patagonia/familias" element={<Navigate to="/patagonia" replace />} />
+      <Route path="/familias" element={<Navigate to="/patagonia" replace />} />
 
       {/* Catch-all route */}
       <Route path="*" element={<Navigate to="/" replace />} />
