@@ -1,27 +1,21 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es-AR">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>¿Cómo ayudo?: Incendios en la Patagonia argentina</title>
     <script>
-      // Define version on window object
-      window.APP_VERSION = '1.9'; // Changed version number
+      // Version shown in the top bar. Vite ya hashea los assets, así que no
+      // hace falta forzar recargas: el redirect con timestamp que había acá
+      // podía loopear justo cuando la gente llega al sitio en una emergencia.
+      window.APP_VERSION = '2.0';
 
-      // Cache check - add safeguard against redirect loops
-      const lastVersion = localStorage.getItem('appVersion');
-      const reloadAttempts = parseInt(localStorage.getItem('reloadAttempts') || '0');
-      
-      if (lastVersion !== window.APP_VERSION && reloadAttempts < 3) {
-        localStorage.setItem('appVersion', window.APP_VERSION);
-        localStorage.setItem('reloadAttempts', (reloadAttempts + 1).toString());
-        // Add timestamp to avoid browser caching the redirect
-        window.location.href = window.location.href.split('?')[0] + '?t=' + Date.now();
-      } else {
-        // Reset reload attempts counter
-        localStorage.setItem('reloadAttempts', '0');
-      }
+      // Limpieza de las claves que dejó la versión anterior.
+      try {
+        localStorage.removeItem('appVersion');
+        localStorage.removeItem('reloadAttempts');
+      } catch (e) {}
     </script>
   </head>
   <body>
